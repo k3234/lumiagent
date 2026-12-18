@@ -1,0 +1,5 @@
+# air-agent 运行时依赖（项目完全隔离：只用本目录 .venv，不依赖全局解释器）
+httpx==0.28.1
+fastapi==0.143.3
+pytest==9.1.1
+opencc-python-reimplemented==0.1.7

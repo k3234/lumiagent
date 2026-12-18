@@ -1,0 +1,293 @@
+{
+  "package": "yuanheng",
+  "package_version": "2.42.0",
+  "updated": "2026-12-07",
+  "note": "元衡 YuanHeng 核心包模块版本记录（2026-10-04 由 lumi 更名，包名/类名更新，各模块功能版本不变）。每个模块独立记录版本与变更历史；拆分重构不改功能，core 继承 V1.3。",
+  "modules": {
+    "memrelease": {
+      "name": "跨平台内存归还（三系统原生调用）",
+      "version": "0.1.0",
+      "duty": "卸载模型后把本进程堆/工作集尽量还给系统：Windows EmptyWorkingSet、Linux malloc_trim(0)、macOS malloc_zone_pressure_relief；先 gc.collect，原生调用失败只返回原因不抛错",
+      "history": [
+        {"version": "0.1.0", "date": "2026-12-06", "change": "首版：三平台调度 + 7 条调度/失败回退测试；真机 Windows 工作集 32.1MB → 1.0MB（释放 31.1MB）；接入 core.unload_model，卸载后自动调用"}
+      ]
+    },
+    "prompts": {
+      "name": "内核系统提示词与输出清理",
+      "version": "0.3.0",
+      "duty": "仅英文短系统提示（直接/简短/准确/不展示思考/全英文）；YUANHENG_SYSTEM_PROMPT 可整体替换或置空关闭；clean_output 删 think 块、特殊 token 与行尾空格，保留行首缩进",
+      "history": [
+        {"version": "0.3.0", "date": "2026-12-06", "change": "删除中文默认提示与语言开关，仅保留英文版；避免提示词含中文被外部平台风控按特征识别；测试改为断言提示词无中文字符；真机默认输出 Hi. / 251 进 3 出"},
+        {"version": "0.2.0", "date": "2026-12-06", "change": "新增英文提示 DEFAULT_SYSTEM_PROMPT_EN 与语言开关；clean_output 改为去行尾空格、保留代码缩进；补 2 条测试；真机 7B 英文模式输出 Hello. / 252 进 3 出"},
+        {"version": "0.1.0", "date": "2026-12-05", "change": "首版：DEFAULT_SYSTEM_PROMPT + 环境变量覆盖 + clean_output；3 条测试；真机 7B 加提示后 235 进 / 2 出"}
+      ]
+    },
+    "engines": {
+      "name": "推理引擎适配层（内核唯一模型入口）",
+      "version": "0.5.0",
+      "duty": "定义 Engine 契约（generate / generate_stream -> EngineChunk / capabilities / cancel / close）；实现 OllamaEngine 与 OpenAICompatEngine；解析 Ollama 用量与 llama.cpp timings；思考流单独走 EngineChunk.thinking，不混入答案；超时单独归类并提示可调 timeout；错误走 result.error，不打断内核",
+      "history": [
+        {"version": "0.5.0", "date": "2026-12-06", "change": "引擎收口四项：① 新增 cancel()，取消时关闭活动连接、流式返回已收内容的“已取消”结果；② capabilities 改成诚实值（tools 统一 False，json_mode 真实现）；③ json_mode 翻译为 Ollama format=json / OpenAI response_format，伪字段不外发；④ 429/5xx 单次重试；补 4 条测试；真机取消未验证（本机 Ollama 未运行）"},
+        {"version": "0.4.1", "date": "2026-12-06", "change": "云端流式补请求用量：有 key 时带 stream_options.include_usage，末帧 usage 原解析即生效，token 不再恒 0；服务端回 400 时去掉该字段重试一次，流式不中断；补 2 条测试"},
+        {"version": "0.4.0", "date": "2026-12-06", "change": "超时不再落到“未知问题”：两者 generate / generate_stream 均捕获 requests Timeout，错误写明秒数与调整入口；真机 0.001s 超时 22ms/15ms 即返回分类错误；补 2 条测试"},
+        {"version": "0.3.0", "date": "2026-12-06", "change": "EngineChunk 增加 thinking；Ollama 解析 message.thinking、OpenAI 兼容解析 delta.reasoning_content/reasoning，思考块只单独产出；修 first_token_ms 被正文覆盖的记账 bug（思考先到时保留首活动时间）；真机 R1-1.5b 首活动 191ms、首答案 4315ms、思考 620 字符不进答案；补 2 条引擎测试"},
+        {"version": "0.2.0", "date": "2026-12-05", "change": "新增 generate_stream：Ollama NDJSON 逐行、OpenAI SSE 逐块，首块延迟单独记录；基类提供一次性退化实现；补 3 条测试；真机 3B 首块 1992ms"},
+        {"version": "0.1.0", "date": "2026-12-05", "change": "首版：base.py 接口、ollama.py、openai_compat.py、build_engine 工厂；core 改为只调接口；5 条引擎测试 + 真机 3B 调用通过（TTFT 3593ms / 35 进 2 出）"}
+      ]
+    },
+    "task_router": {
+      "name": "任务路由器（预算感知拆解 / 分配 / 合并）",
+      "version": "0.1.0",
+      "duty": "把超出小模型上下文的大任务按句边界拆成装得进可用预算的块；按 ModelCapability（context_tokens / quant / safe_input_ratio / reserve_tokens）分配，装不下标 unassigned 绝不硬塞（防空跑）；按序合并结果；validate_json_output 用代码卡结构化输出字段；token 用字符数经验估算（CHARS_PER_TOKEN=1.5）",
+      "history": [
+        {"version": "0.1.0", "date": "2026-12-07", "change": "首版 v0：estimate_tokens / ModelCapability / split_by_budget / allocate / merge_results / validate_json_output；补 10 条测试，全量 511 passed（仅 sklearn 历史失败）；附 python -m yuanheng.task_router 模拟对比 demo：2880 字任务直塞 3b-q4（可用 512 tokens）整段空跑，路由拆 5 块全部完成、空跑率 100%→0%（模拟口径，真机待接 Ollama）"}
+      ]
+    },
+    "task_pipeline": {
+      "name": "任务编排闭环（意图 / 能力 / 计划 / 授权 / 分派 / 合并）",
+      "version": "0.1.0",
+      "duty": "build_plan 取意图并采集 ModelCapability，按最小可用预算拆块后分派（天然偏向本地小模型，云端只做意图/计划）；needs_confirmation 默认在装不下或块数超阈值时要求用户确认，预授权可跳过；execute_plan 逐块调用并合并，装不下的块不执行（防空跑）；render_plan 给用户一屏确认；execute 后输出本地/云端步数与空跑数指标",
+      "history": [
+        {"version": "0.1.0", "date": "2026-12-07", "change": "首版 v0：collect_capabilities / build_plan / needs_confirmation / render_plan / execute_plan；补 7 条测试；全量 518 passed（仅 sklearn 历史失败）；附 Python vs C++ 拆装内核实测（tools/bench_pack.py + bench/pack_bench.cpp）：203KB×200 次 Python 164289µs / C++ 18242µs，加速 9.0×，块数同为 286；结论：语言差只在微秒级内核，端到端由模型推理主导，编排层保持 Python"}
+      ]
+    },
+    "device_profile": {
+      "name": "老设备自动档位（硬件探测 + 参数建议）",
+      "version": "0.3.0",
+      "duty": "Windows ctypes / Linux /proc 读 CPU 核数与内存；按实测结论给 num_thread/num_ctx/keep_alive/模型档位；rest_seconds 按回答长度、可用内存、首块延迟计算休息；retention_plan 决定温启动保留还是卸载",
+      "history": [
+        {"version": "0.3.0", "date": "2026-12-05", "change": "新增 retention_plan：常驻 > 可用内存 80% 立即卸载；短回答且首块 <3s 保留 2 秒温窗口；其余卸载；实测卸载后重启 3.28s≈冷启动 3.62s，卸载换不来温启动；补 1 条测试"},
+        {"version": "0.2.0", "date": "2026-12-05", "change": "新增 rest_seconds：长度 10/20/30 档，可用内存 <1500MB +10、首块 >3000ms +5，封顶 45 秒；core.rest 改为数据驱动；补 1 条测试"},
+        {"version": "0.1.0", "date": "2026-12-05", "change": "首版：detect + recommend；线程跟随核数并封顶 8（实测 4 线程已接近 8 线程）、内存 <8GB 用 ctx1024/3B、<16GB 用 ctx2048/7B、未知内存用 2048；3 条测试"}
+      ]
+    },
+    "resource_index": {
+      "name": "项目资源索引（技能 / 插件 / 文件检索）",
+      "version": "0.1.1",
+      "duty": "只读扫描本地目录，按名称、描述、路径建索引；.py 取 docstring 首行、.md 优先取 SKILL.md frontmatter 的 description；检索按词打分（名称 3 / 描述 2 / 路径 1），支持类型过滤；不联网、不调模型",
+      "history": [
+        {"version": "0.1.1", "date": "2026-12-05", "change": "技能插件可检索：.md 改取 YAML frontmatter 的 description（外部 SKILL.md 首行是 ---，原逻辑只能拿到分隔线）；跳过规则改为只看根目录之下的相对路径，外部技能库放在 .trae-cn 这类点目录时不再整棵被跳过；实测插件库 3270 条，检索“演示文稿”命中 lark-slides SKILL.md；补 2 条测试（7 passed）"},
+        {"version": "0.1.0", "date": "2026-12-05", "change": "首版：scan/search/save/load；5 条测试覆盖描述抽取、描述检索、名称优先、类型过滤、缺目录与存盘回读"}
+      ]
+    },
+    "task_memory": {
+      "name": "任务记忆账本（共同记忆 + 拆分 + 压缩 + 交接）",
+      "version": "0.1.2",
+      "duty": "追加写 JSONL；按 task_id 拆分；只存摘要不存原文；任务完成写 summary 压缩主线；pending 找未完成任务；handoff 给下一任务注入最近摘要；handoff_block 统一两条规划路径的注入格式",
+      "history": [
+        {"version": "0.1.2", "date": "2026-12-06", "change": "新增模块级 handoff_block：取最近 3 条摘要，跳过空摘要与当前任务自身，单条截断 200 字；/orchestrate 与单模型 /plan 共用同一实现；补 1 条测试"},
+        {"version": "0.1.1", "date": "2026-12-05", "change": "完成压缩区分规划记录与执行步：steps 按去重后的 step_id 计，规划记录（action=plan）不再算一步，自动摘要同步改口径；配合 orchestrator 接入"},
+        {"version": "0.1.0", "date": "2026-12-05", "change": "首版：record/finish/load/pending/handoff；6 条测试覆盖步骤落盘、压缩统计、未完成检测、交接顺序、长文本截断、任务 id 稳定"}
+      ]
+    },
+    "model_value": {
+      "name": "输出驱动的模型价值评估（第一创新算法）",
+      "version": "0.1.0",
+      "duty": "只吃实际观测（token/耗时/效果），不算名字与厂商；成本折成无量纲单位，多指标归一化后加权求分；指标上限 5 个防小样本过拟合",
+      "history": [
+        {"version": "0.1.0", "date": "2026-12-05", "change": "首版：cost_units（输入/输出 token + 秒）、rank_by_value（方向 +1/-1、权重、用户区间、缺效果信号时不虚构满分）；6 条测试覆盖成本、快者胜、效果压成本、区间截断、无效果信号、同分保序"}
+      ]
+    },
+    "model_pool": {
+      "name": "模型池漏斗（独立模块）",
+      "version": "0.2.0",
+      "duty": "只做硬约束淘汰 + 软指标排序：数据分级 / 本地 / 显存 / 成本-失败率四层；供 router 与 /pool 共用，不掺意图识别",
+      "history": [
+        {"version": "0.2.0", "date": "2026-12-05", "change": "按用户决策移除价格-币种换算：cost_per_1k 只当内部同口径数值，汇率留给后续独立联网模块；同名条目按小写去重只留第一条；补 1 条去重测试"},
+        {"version": "0.1.1", "date": "2026-12-05", "change": "DIY 配置兜底：缺 cost_per_1k 不再按免费（按 0.01 元/1k 保守估计，避免新模型直接排第一）；缺 name 不再抛 KeyError；补 2 条测试，全量 390 passed"},
+        {"version": "0.1.0", "date": "2026-12-05", "change": "从 router.rank_models 拆出：privacy_of / score_model / rank_models 三个纯函数；未知 footprint 在显存闸门下排除，未测失败率按 0.5 罚分；router 改为薄委托，tests/test_model_pool.py 4 条 + 相关 29 条通过"}
+      ]
+    },
+    "router": {
+      "name": "HermesRouter 智能路由引擎",
+      "version": "1.2.3",
+      "duty": "意图识别、复杂度评估、基于描述的打分匹配（bigram 交集 + 类型策略）、模型池四层漏斗（委托 model_pool）、回退机制",
+      "history": [
+        {"version": "1.2.3", "date": "2026-12-05", "change": "rank_models 去掉 fx_usd_cny 参数（池内不再换算币种）；USD_TO_CNY 常量保留仅供 /cost 展示，注释标为历史遗留"},
+        {"version": "1.2.2", "date": "2026-12-05", "change": "模型池漏斗拆到 yuanheng/model_pool.py：rank_models/_privacy_of 改为薄委托，类常量从模块别名导入，route() 行为不变；避免路由逻辑与池策略互相牵连，orchestrator 与 CLI 共用同一口径"},
+        {"version": "1.2.1", "date": "2026-12-05", "change": "模型池两处纠正：① 显存闸门下 footprint 缺失或 0 不再当成不占显存，按不可行排除（fail-closed），否则未填占用的模型永远绕过硬过滤；② 未测失败率不再默认 0 分（原逻辑让没测过的模型排第一），改为 0.5 罚分，实测值仍优先、显式 p_fail=0 仍是有效值。新增 tests/test_model_pool.py 4 条，全量 387 passed（仅剩 sklearn 缺失 1 条历史失败）"},
+        {"version": "1.2.0", "date": "2026-11-27", "change": "rank_models 增第 0 层数据分级硬过滤：data_class(secret/internal/public) 决定可用的最高隐私档，PRIVACY_RANK 0/1/2，未知分级按 0（fail-closed）；未声明 privacy 时按 type 推导（local→local，云端→cloud_low）。8 用例全过：secret 只剩本地、未知分级只剩本地、None 向后兼容不过滤。顺带验证 4000MB 模型在 4000MB 显存下被 20% headroom 砍掉（需 vram≥5000 才留）"},
+        {"version": "1.1.0", "date": "2026-10-27", "change": "V2 任务4：模型匹配锚点从意图硬编码关键词表改为描述打分——_to_bigrams 清洗后取相邻两字集合，description_score 求交集×3 + 类型策略分；假模型库 A/B 对比 旧4/6 → 新6/6"},
+        {"version": "1.0.0", "date": "2026-09-27", "change": "从 agent_core.py 拆分独立成 lumi/router.py"}
+      ]
+    },
+    "config": {
+      "name": "ModelConfig 模型配置管理",
+      "version": "1.2.5",
+      "duty": "models.json 加载/切换/添加/批量导入/合并更新模型（V1.3 + V2 任务3 + /import + /device）；校验 name/type/api_url 与老设备调优字段 options/keep_alive/api_style/timeout",
+      "history": [
+        {"version": "1.2.5", "date": "2026-12-06", "change": "校验可选 timeout（正数秒，允许小数）；供慢速老设备按模型放宽/收紧等待；补 2 条断言"},
+        {"version": "1.2.4", "date": "2026-12-05", "change": "新增 update_model：按名字合并 updates，校验后落盘并同步内存；供 /device apply 一键写入线程/ctx/keep_alive；补 1 条测试"},
+        {"version": "1.2.3", "date": "2026-12-05", "change": "新增 options（dict）、keep_alive（整数秒或字符串）、api_style（ollama/openai）校验；坏类型落盘前拒绝，补 1 条测试"},
+        {"version": "1.2.2", "date": "2026-12-05", "change": "新增 validate_model：add_model/add_models 落盘前校验 name / type(local|cloud) / api_url(http(s))，坏条目直接拒绝或跳过；补 5 条测试"},
+        {"version": "1.2.1", "date": "2026-12-05", "change": "load_config 默认模型取值改用 .get(\"name\")：DIY 条目缺 name 时不再让整个配置加载崩溃"},
+        {"version": "1.2.0", "date": "2026-12-04", "change": "新增 add_models：批量导入注册表模型，一次读写、同名跳过，内存与磁盘同步。供 CLI /import 使用，只存 api_key_env 不存明文 key"},
+        {"version": "1.1.0", "date": "2026-11-21", "change": "新增 resolve_api_key：云端 key 优先从环境变量读，不落盘"},
+        {"version": "1.0.0", "date": "2026-09-27", "change": "从 agent_core.py 拆分独立成 lumi/config.py"}
+      ]
+    },
+    "core": {
+      "name": "YuanHengAgent 主类",
+      "version": "1.34.0",
+      "duty": "组装 ModelConfig + HermesRouter，process / process_stream（history 整包携带+防爆闸+内核系统提示+滚动摘要）/chat_stream（按指定模型流式，调用后恢复）/trim_history 衰减裁剪/自检/温启动处置（保留或卸载）/输出清理（think 块与特殊 token）/execute_steps/plan_task+execute_plan（承诺式自规划，支持 local 步）/_reachable_default_model 可达兜底/_guard_precheck 网关埋点；模型调用只依赖 engines 契约（一次性 + 流式 + 思考流 + 取消 + 生命周期）",
+      "history": [
+        {"version": "1.34.0", "date": "2026-12-06", "change": "取消端到端接线：保存 _active_engine 引用并新增 cancel_current()（通知引擎关闭活动连接）；一次性/流式调用都在 finally 里 close() 引擎并清引用；流式取消不计成败（避免污染 p_fail），process_stream 取消后只给提示、不触发回退、不写历史；补 4 条测试，全量 497 passed（仅剩 sklearn 缺失 1 条历史失败）"},
+        {"version": "1.33.0", "date": "2026-12-06", "change": "get_status 暴露 last_release，/status 能看到上次内存归还是否成功、哪个平台、用的哪个原生调用；补 1 条测试"},
+        {"version": "1.32.0", "date": "2026-12-06", "change": "unload_model 卸载后调用 memrelease.release()，把本进程堆/工作集尽量还给系统；结果存 last_release，失败不阻断；真机 Windows 释放 31.1MB"},
+        {"version": "1.31.0", "date": "2026-12-06", "change": "审查修复：流式调用补记 call_count 与 metrics（此前 /plan、/orchestrate、普通对话流式全漏记）；备选也失败时切回原模型；process_stream 开始处重置 last_response_length；补 3 条测试"},
+        {"version": "1.30.0", "date": "2026-12-06", "change": "execute_plan 新增 on_step / on_chunk：给了 on_chunk 就走 chat_stream，逐步回调增量；plan_task 支持 memory 注入历史摘要"},
+        {"version": "1.29.0", "date": "2026-12-06", "change": "plan_task 新增 memory 参数：给了就注入最近任务摘要，与 /orchestrate 共用 handoff_block；缺省不读账本，保持纯函数式测试；真机用真实账本验证 2 条摘要进入规划提示词；补 1 条测试"},
+        {"version": "1.28.0", "date": "2026-12-06", "change": "一次性与流式调用都把模型条目的 timeout 传给引擎（缺省 60 秒）；真机 0.001s 超时 22ms 返回超时分类；补 1 条透传断言"},
+        {"version": "1.27.0", "date": "2026-12-06", "change": "新增 chat_stream：按指定模型流式调用，临时切换后恢复用户当前选择；供 /orchestrate 逐步流式显示；补 1 条测试"},
+        {"version": "1.26.0", "date": "2026-12-06", "change": "流式识别思考流：_call_chat_stream 记录 thinking_seen（思考块不进答案）；新增 _may_think（模型名含 r1/qwq/reason/think 或配置 thinking=true），process_stream 对推理模型先给“（思考中…）”再等答案；真机 R1 首活动 191–506ms、首答案 4.31s；qwen2.5:7b 无提示、热首块 653ms / 冷 8471ms"},
+        {"version": "1.25.0", "date": "2026-12-06", "change": "直接对话也按 strict/balanced/open 三档处理网关失败：_guard_precheck 两处异常统一走 _fallback_state；strict 时 process / process_stream 拒绝本次对话"},
+        {"version": "1.24.0", "date": "2026-12-05", "change": "_build_messages 注入 prompts.system_prompt（环境变量可替换/关闭）；_finalize 先 clean_output 再落历史；真机 7B 235 进 2 出"},
+        {"version": "1.23.0", "date": "2026-12-05", "change": "rest 改为调 retention_plan：短回答且内存充足时保留模型（2 秒温窗口，下一句热启动），常驻超可用内存 80% 或长回答则卸载"},
+        {"version": "1.22.0", "date": "2026-12-05", "change": "rest 改为调 device_profile.rest_seconds：回答长度 + 可用内存 + 首块延迟共同决定休息时长（封顶 45s），不再固定 10/20/30"},
+        {"version": "1.21.0", "date": "2026-12-05", "change": "抽出 _build_messages / _finalize，新增 process_stream：逐段 yield，失败保留已到内容并追加回退结果；CLI 真机流式打印通过"},
+        {"version": "1.20.0", "date": "2026-12-05", "change": "新增 _call_chat_stream：逐段 yield 文本，结束后 last_usage/last_engine_result 可用，错误进 last_stream_error 不抛异常；真机 3B 首块 1992ms / 38 进 10 出"},
+        {"version": "1.19.0", "date": "2026-12-05", "change": "模型调用下沉到 yuanheng.engines：_call_chat_raw 只负责 key 检查与用量记账，协议由 OllamaEngine / OpenAICompatEngine 实现；内核不再拼 payload、不再直接 requests 调模型"},
+        {"version": "1.18.0", "date": "2026-12-05", "change": "协议不再由 type 决定：新增 api_style（ollama/openai），本地 Rust/C++ 引擎（mistral.rs、llama.cpp server）以 type=local + api_style=openai 直连 /v1/chat/completions；本地 OpenAI 引擎无 key 不发鉴权头；非 ollama 本地引擎不再调用 Ollama 卸载；内存开关随模型切换保存/恢复；补 2 条协议测试"},
+        {"version": "1.17.0", "date": "2026-12-05", "change": "本地分支透传模型条目的 options（num_ctx/num_thread/num_predict）与 keep_alive，供老设备调优；云端 OpenAI 协议不注入，避免被拒"},
+        {"version": "1.16.0", "date": "2026-12-04", "change": "计划支持 local 步：规划时把 local_ops 白名单清单交给规划器，执行时 local 步走本地代码、0 次模型调用；execute_plan 接入 run_local"},
+        {"version": "1.15.0", "date": "2026-12-04", "change": "新增 _reachable_default_model（60 秒缓存的连接测试）：/plan 规划与计划执行时 model=auto 自动映射到可达模型，修掉默认本地模型宕机导致 /plan 直接退化的问题"},
+        {"version": "1.14.0", "date": "2026-12-04", "change": "承诺式自规划入口：plan_task（过网关+1 次规划）、execute_plan（每步 1 次调用+逐步过网关+agent_calls 计数）、_chat_for_plan（按步临时切模型后恢复）、call_count（进程内模型调用总数）。注：1.8.0–1.13.0 未逐条登记于此表，变更见 core.py 文件头与 TASKS.md 变更记录"},
+        {"version": "1.7.0", "date": "2026-11-07", "change": "V2 任务12-B/C/D：记忆分诊+衰减+滚动摘要——judge_importance 信号词打分（含'记住'记2分否则1分）；trim_history 一体化流水线（衰减 score=importance×0.9^轮龄 <0.3 出局 → 防爆闸硬上限从最老挤 → summarize_lost 滚动压缩进 self.summary 不占额度）；process() 开头插入【此前对话摘要】。真机验收：7 轮后防爆闸挤出第 1 轮，模型凭摘要答出'记住的数字8'（与 12-A 的'如实不记得'相反）。验收抓出 imp 定义在 append 之后的 NameError 错位（静默失败家族第3例），用户自修"},
+        {"version": "1.6.0", "date": "2026-11-07", "change": "V2 任务12-A：防爆闸宽度参数化——新增 max_messages 属性（默认12），裁剪改为 self.history[-self.max_messages:]；配套 cli /history 命令。验收抓出 'self.history = self.max_messages' 静默失败 bug（列表被换成数字，第2条消息起 TypeError 被 except 吞掉），已修"},
+        {"version": "1.5.0", "date": "2026-11-07", "change": "V2 任务6.2+探索1：process() 改 /api/chat，messages 整包携带 self.history（[-12:] 防爆闸）；空历史时插入防幻觉 system 提示，真机对比测试通过（R3 不再编造，有历史时记忆正常）"},
+        {"version": "1.4.0", "date": "2026-10-16", "change": "V2 5.3：新增 execute_steps(steps, rest_mode)——卫兵前移校验 rest_mode，per_step 每步 rest(length)，unified sum 求和后休一次；冒烟 + 真机双模式实测通过"},
+        {"version": "1.3.1", "date": "2026-10-04", "change": "修复 switch_model 只返回 msg 导致解包崩溃的存量 bug；包更名 lumi→yuanheng，LumiAgent→YuanHengAgent"},
+        {"version": "1.3.0", "date": "2026-09-27", "change": "从 agent_core.py 拆分独立成 lumi/core.py（功能不变，重构 +0.0.1）"},
+        {"version": "1.3.0", "date": "2026-09-18", "change": "V1.3 多模型适配器（继承自 agent_core.py 历史）"}
+      ]
+    },
+    "planner": {
+      "name": "TaskPlanner 承诺式自规划",
+      "version": "2.3.0",
+      "duty": "1 次规划产出 JSON 计划（step_id/action/model/input，≤6 步）+ local 步零模型调用、其余每步恰好 1 次；规划提示词可注入历史任务摘要；execute 支持 on_step 逐步显示；失败即停、执行中不重规划，调用次数如实返回（三层防御：提示词/正则/兜底；正则层修复漏引号）",
+      "history": [
+        {"version": "2.3.0", "date": "2026-12-06", "change": "execute 新增 on_step 回调（每步执行前，含 local），供 /plan 执行逐步显示；回调抛错不阻断；补 1 条测试"},
+        {"version": "2.2.0", "date": "2026-12-06", "change": "build_prompt / plan 新增 history 参数：历史摘要以独立块注入，明确“只续上下文、不照抄、不重复已完成的事”；空历史不出现该块；补 2 条测试"},
+        {"version": "2.1.1", "date": "2026-12-05", "change": "_extract_json 修复小模型漏引号（\"action\": answer / \"model\": auto）；真实 7b 多步任务从解析失败变为 6 步计划；补 1 条测试"},
+        {"version": "2.1.0", "date": "2026-12-04", "change": "action 白名单新增 local；规划提示词可注入本地操作清单；execute 支持 local_runner，local 步不计入 calls，失败即停"},
+        {"version": "2.0.0", "date": "2026-12-04", "change": "从「拆解打印」升级为「承诺执行」：计划契约四字段 + action 白名单 + MAX_STEPS=6；规划仅 1 次调用、非法计划退化为单步不重试；execute() 每步 1 次调用、失败即停、前序产物进上下文（截断 500 字）；pre_step 钩子供元衡过网关。tests/test_planner.py 8 条全过"},
+        {"version": "1.0.0", "date": "2026-10-04", "change": "任务D实战：五步渐进实现（迁移 learbing_02 技能），接入 CLI /plan 命令，qwen2.5:7b 真机拆解 10 步计划验证通过"}
+      ]
+    },
+    "model_probe": {
+      "name": "模型连接测试与可达记录",
+      "version": "0.1.1",
+      "duty": "本地 GET /api/tags 判 200、云端 GET 域名根判有响应；只检查 key 环境变量是否存在；记录追加写 data/model_reachability.jsonl，含 TTL 缓存与准入过滤；落盘失败不阻断探测",
+      "history": [
+        {"version": "0.1.1", "date": "2026-12-05", "change": "ReachabilityCache.probe 包住 record_probes：事件落盘失败只影响数据积累，不再把编排带崩；补 1 条测试"},
+        {"version": "0.1.0", "date": "2026-12-04", "change": "首版：probe_model / record_probes / ReachabilityCache.usable；7 条测试覆盖本地 200、非 200、云端 401、超时、落盘、TTL、缺 key 排除"}
+      ]
+    },
+    "local_ops": {
+      "name": "本地零模型动作（白名单）",
+      "version": "0.1.0",
+      "duty": "count_text/hash_text/json_check/now/file_stats 五个只读操作；只接受 `操作名:参数`，未知操作 fail-closed，文件操作锁在仓库内相对路径",
+      "history": [
+        {"version": "0.1.0", "date": "2026-12-04", "change": "首版：为计划 local 步提供确定性执行；7 条测试覆盖结果正确、路径穿越拒绝、未知操作拒绝"}
+      ]
+    },
+    "guard_policy": {
+      "name": "网关失败分层策略",
+      "version": "0.2.0",
+      "duty": "strict=拒绝（fail-closed）、balanced=按 secret 只准本地、open=放行（fail-open）；由 YUANHENG_GUARD_POLICY 选择，非法值回落 balanced；set_mode 供 CLI /guard 在进程内切换",
+      "history": [
+        {"version": "0.2.0", "date": "2026-12-06", "change": "新增 set_mode：校验合法档位并写环境变量，非法值不改动；CLI /guard 查看与切换；补 1 条测试"},
+        {"version": "0.1.0", "date": "2026-12-06", "change": "首版：三档全部保留，按场景选择；5 条测试"}
+      ]
+    },
+    "orchestrator": {
+      "name": "第二功能：多模型编排",
+      "version": "0.11.3",
+      "duty": "网关分级准入（失败按 strict/balanced/open 三档处理）→ 连接测试 → planner 规划（可复用，注入最近任务摘要）→ worker/local 执行 → 代码步本地语法/空块检查 → 小比例交叉验证（复算换模型）→ 功能等价/交付审议 → 仅不确定时问用户；on_plan / on_step 回调供界面按真实顺序显示并逐步流式；完成摘要承载任务名、结论与产物（零模型调用）；未完成出口不写摘要，留给 pending 查询；调用上限、token、墙钟时间三项成本均记账，并按模型分账；可选任务记忆账本逐步记录",
+      "history": [
+        {"version": "0.11.3", "date": "2026-12-06", "change": "max_calls 变成硬上限：规划失败审议、步失败审议、交叉验证后的不一致审议三处附加调用前都检查预算；预算耗尽即停并说明原因；补 3 条测试"},
+        {"version": "0.11.2", "date": "2026-12-06", "change": "审查修复：needs_user=True 的提前停止不再写 summary，避免未完成任务被当成已完成注入 handoff 且 pending 查不到；补 1 条断言"},
+        {"version": "0.11.1", "date": "2026-12-06", "change": "_handoff_block 改为调用 task_memory.handoff_block，与单模型 /plan 共用同一注入实现，消除两处重复逻辑"},
+        {"version": "0.11.0", "date": "2026-12-06", "change": "完成摘要改为“任务名 + 结论 + 前两条产物摘要”（零模型调用，截断 300 字）；真机摘要：任务：用一句话说明什么是常量；结果：计划按承诺执行完毕；产物：常量是指在程序中值不改变的量。补 1 条断言"},
+        {"version": "0.10.0", "date": "2026-12-06", "change": "规划提示词注入最近 3 条完成任务摘要（跳过空摘要与当前任务自身）；plan_cache 键纳入摘要块，避免拿旧计划套新上下文；真机用 data/task_memory.jsonl 复核：2 条真实摘要进入规划提示词；补 2 条测试"},
+        {"version": "0.9.0", "date": "2026-12-06", "change": "新增 on_plan（计划就绪、执行前回调）与 on_step（每步执行前回调，含 local）；回调抛错只影响显示不阻断编排；供 CLI 边执行边流式显示；补 2 条测试"},
+        {"version": "0.8.0", "date": "2026-12-06", "change": "网关失败分层：strict 拒绝（含未配置网关）、balanced 按 secret 只准本地、open 保持旧放行；逐步网关也检查 deny；新增 guard_policy 0.1.0 与 5 条测试；全量 441 passed"},
+        {"version": "0.6.6", "date": "2026-12-05", "change": "新增 _invoke/_spend：所有模型调用走同一入口，按模型累计 calls/tokens_in/tokens_out/seconds，快照增 model_usage；移除 run 内 _use 闭包；更新 1 条记账测试（38 条相关通过，全量 396 passed）"},
+        {"version": "0.6.5", "date": "2026-12-05", "change": "分级常量改为直接 import model_pool.DATA_CAP，编排不再依赖整条路由；行为不变，29 条相关测试通过"},
+        {"version": "0.6.4", "date": "2026-12-05", "change": "交叉验证复算改为从可用模型里排除当前执行模型再选；修复 review 步由 planner 执行时复算仍选 planner、等于自问自答；无其他模型则跳过；补 1 条测试（22 passed）"},
+        {"version": "0.6.3", "date": "2026-12-05", "change": "失败计划不进 plan_cache：此前解析失败的单步兜底计划被缓存，后续轮次直接复用，实验 5/5 未执行就交用户；补 1 条测试（21 passed）"},
+        {"version": "0.6.2", "date": "2026-12-05", "change": "空代码块能通过 ast 解析但仍属无效产物：_syntax_check 统计非空块，全部为空则判失败；补 1 条测试（20 passed）"},
+        {"version": "0.6.1", "date": "2026-12-05", "change": "代码步产物先做本地 ast 语法检查（只解析不执行，0 次模型调用）；语法错立即交用户，不再花复算/审议；非 Python 代码块跳过；补 2 条测试（18 passed）"},
+        {"version": "0.6.0", "date": "2026-12-05", "change": "_gate 回填 data_class；_allowed 按分级过滤模型（secret 只本地，internal 不含云端高敏档）；补 1 条测试（16 passed）"},
+        {"version": "0.5.1", "date": "2026-12-05", "change": "代码步识别加入步骤说明关键词（写/实现/函数/代码/python 等），修复产物无代码块时漏抽；补 1 条测试"},
+        {"version": "0.5.0", "date": "2026-12-05", "change": "新增可选 plan_cache：同一任务复用计划、跳过规划调用；比例扫描加 --reuse-plan，保证三档比例是单变量对比；补 1 条测试（14 passed）"},
+        {"version": "0.4.0", "date": "2026-12-05", "change": "新增 _review_mismatch：不一致时一次调用同时判 equivalent/confirmed；等价计入 equivalent_diffs、不升级用户；补 1 条测试"},
+        {"version": "0.3.0", "date": "2026-12-05", "change": "新增 usage_getter 钩子，run() 汇总 tokens_in/tokens_out/seconds；全部 6 处模型调用点后累计用量；补 1 条测试"},
+        {"version": "0.2.2", "date": "2026-12-05", "change": "结果增加 local_steps 统计；配套 experiments/orchestrator_ratio_sweep.py 做多轮比例扫描"},
+        {"version": "0.2.1", "date": "2026-12-04", "change": "交叉验证口径改进：_normalize 抽代码块、去注释、折叠空白；抽查条件从 action==code 扩到「answer 产物含代码块」；sweep_ratio 增 steps/actions 字段。本地两模型实测：ratio=0.5 时 3 步/8 次调用/2 处不一致均被审议放行"},
+        {"version": "0.2.0", "date": "2026-12-04", "change": "支持 local 步：规划注入本地操作清单，执行时走 local_runner，不占模型调用、不参与交叉验证；补 1 条测试"},
+        {"version": "0.1.1", "date": "2026-12-04", "change": "单模型降级时关闭交叉验证：同一模型复算因随机性必然误报分叉，实测导致 4 次调用后误升级用户；改为 degraded 跳过抽查并在结论注明，真实 CLI 复跑降为 2 次调用、无需用户介入"},
+        {"version": "0.1.0", "date": "2026-12-04", "change": "首版：角色分工（云端规划/本地执行/换模审议）、失败与不一致先审议后问用户、逐步过网关埋点、sweep_ratio 比例实验入口；8 条测试 + 真实 deepseek 冒烟（3 次调用、无需用户介入）"}
+      ]
+    },
+    "cli": {
+      "name": "CLI 交互入口",
+      "version": "1.13.0",
+      "duty": "命令行主循环（/help /models /route /new /history /switch /add /import /plan /orchestrate /find /index /trace /device /guard exit + 承诺式计划（含历史摘要）、多模型编排（逐步流式）、流式打印、Ctrl+C 取消生成、任务记忆倒查、硬件档位、网关策略切换、成本输出与会话级计划缓存）",
+      "history": [
+        {"version": "1.13.0", "date": "2026-12-06", "change": "普通对话、/plan 执行、/orchestrate 模型步的流式循环都捕获 KeyboardInterrupt：调用 agent.cancel_current() 关闭活动连接，打印“已取消本次生成”并回到主循环，本次回答不写历史"},
+        {"version": "1.12.0", "date": "2026-12-06", "change": "/status 新增“上次内存归还”一行：成功/未执行、平台、原生调用名；真机输出“尚未卸载过模型”"},
+        {"version": "1.11.0", "date": "2026-12-06", "change": "/plan 改为逐步流式（on_step 打步头、on_chunk 边收边打），模型步不再整段等待；/plan 支持 `任务` 直接带任务，与 /orchestrate 写法一致；真机 1 步问答 2 次调用、输出顺序正确"},
+        {"version": "1.10.1", "date": "2026-12-06", "change": "/plan 路径传入按真实账本构造的 TaskMemory，单模型规划也带历史摘要，与 /orchestrate 口径一致"},
+        {"version": "1.10.0", "date": "2026-12-06", "change": "/orchestrate 改为边执行边显示：on_plan 先打连接测试/分工/计划，on_step 给步头并只对模型步开流式（规划/审议/复算保持静默）；local 值与失败步在汇总前补打；真机 1 步问答：2 次调用 / 414 进 82 出 / 15.57s，输出顺序正确"},
+        {"version": "1.9.9", "date": "2026-12-06", "change": "新增 /guard：无参查看当前网关失败策略与动作，带参 strict|balanced|open 进程内切换，非法值提示可选档位；/help 与三语言包同步；CLI 冒烟补 4 条命令"},
+        {"version": "1.9.8", "date": "2026-12-05", "change": "普通对话由 process 改为 process_stream：边收边打印，结束后按收尾词数动态休眠；真机 7B 对话通过"},
+        {"version": "1.9.7", "date": "2026-12-05", "change": "新增 /device：显示 CPU 核数、内存、建议线程/ctx/keep_alive/模型档位；/device apply 一键写入当前模型"},
+        {"version": "1.9.6", "date": "2026-12-05", "change": "新增 /trace：看最近完成任务、未完成数、单个任务逐步记录（/trace last / /trace <task_id>）；/orchestrate 注入 TaskMemory，编排结束自动写完成摘要"},
+        {"version": "1.9.5", "date": "2026-12-05", "change": "新增 /find 与 /index：/index 扫描 yuanheng/rules/docs/tools/experiments/scripts/tests/corpus 生成 data/resource_index.json；/find <关键词> 按名称 3 / 描述 2 / 路径 1 检索，缓存缺失自动重建；外部技能目录可用 YUANHENG_INDEX_ROOTS 追加；CLI 冒烟补 3 条命令"},
+        {"version": "1.9.4", "date": "2026-12-05", "change": "/orchestrate 显式传 crosscheck_ratio=0：比例实验未证明收益，产品路径不再默认花额外调用"},
+        {"version": "1.9.3", "date": "2026-12-05", "change": "/orchestrate 接入会话级 plan_cache：同一任务重复编排跳过规划调用"},
+        {"version": "1.9.2", "date": "2026-12-05", "change": "/orchestrate 汇总行增加 token 进/出与墙钟秒数，并注入 usage_getter"},
+        {"version": "1.9.1", "date": "2026-12-04", "change": "/plan 显示本地步数量并按非本地步算预计调用；/orchestrate 注入 run_local，产出里 local 步标注 model=local"},
+        {"version": "1.9.0", "date": "2026-12-04", "change": "新增 /orchestrate：打印连接测试、分工、计划、逐步产物与调用/交叉验证统计；需用户确认时才显式提示"},
+        {"version": "1.8.0", "date": "2026-12-04", "change": "/plan 与复杂任务通道改用承诺式计划：先显示步数/预计调用，确认后执行并显示实际调用；新增 /import 从注册表导入国内模型（只存环境变量名）"},
+        {"version": "1.4.1", "date": "2026-11-08", "change": "修复 /new 挂账 bug：agent_summary = \"\" 改为 agent.summary = \"\"（旧变量清的是空气，摘要没清会漏进新对话）；用户拍板'好执行'由 AI 代改"},
+        {"version": "1.4.0", "date": "2026-11-07", "change": "V2 t6c：新增 /new 命令（agent.history = [] 清历史，路由保留）；任务6 收官清理旧 TODO 与垃圾 import（修回 except json 依赖的 import json）"},
+        {"version": "1.3.0", "date": "2026-10-16", "change": "V2 任务5.3 用户确认完整版：拆解后二次确认执行 + per_step/unified 休眠模式现场选 + execute_steps 接线；stdin 驱动真机实测（per_step 10步10休 / unified 8步1休）"},
+        {"version": "1.2.0", "date": "2026-10-07", "change": "V2 任务5.1 自动触发通道：Hermes 判复杂→y/n 确认→planner.plan(user_input)；confirm 用独立变量不污染路由结果；qwen2.5:7b 三管道真机实测通过"},
+        {"version": "1.1.0", "date": "2026-10-04", "change": "新增 /plan 命令：主循环前创建 TaskPlanner，接入任务拆解与结果打印"},
+        {"version": "1.0.0", "date": "2026-09-27", "change": "从 agent_core.py 的 main() 拆分独立成 lumi/cli.py"}
+      ]
+    },
+    "vocab": {
+      "name": "VocabStore 词库存储",
+      "version": "0.1.0",
+      "duty": "vocab.json 加载（缺失/坏 JSON 降级空词库）+ 冷却区到期词筛选（例句猜中文-纠正-回顾机制数据层，B 方案最小加载器）",
+      "history": [
+        {"version": "0.1.0", "date": "2026-11-08", "change": "首版落地：load 容错 + due_words 列表推导式筛选（原设计用户填肉，用户拍板'好执行'由 AI 代填）；真机验证 4 条路：正常加载 3 词 / 轮次 10 到期 ['stale memory','threshold'] / 缺失降级 0 / 坏 JSON 降级 0 + 提示行"}
+      ]
+    },
+    "server": {
+      "name": "YuanHengServer 本地 API 服务器",
+      "version": "0.2.0",
+      "duty": "把 YuanHengAgent 包成本地 HTTP 接口给 lumiagent-web/index.html 用（V2 任务13.1）；stdlib http.server 零新依赖，只绑 127.0.0.1；多线程服务器支持流式与并发取消",
+      "history": [
+        {"version": "0.2.0", "date": "2026-12-06", "change": "后端对齐内核：新增 POST /api/chat/stream（SSE 逐帧 delta + done，复用 process_stream）、POST /api/cancel（cancel_current，客户端中途断开也会触发）、GET /api/cost（get_cost_summary）；HTTPServer 改 ThreadingHTTPServer，否则长连接流式会占死单线程、取消与状态请求排不进来；补 4 条接口测试，全量 501 passed（仅 sklearn 历史失败）"},
+        {"version": "0.1.1", "date": "2026-11-08", "change": "共享页换址：web/chat.html（临时稿）→ lumiagent-web/index.html（用户拍板在 V1 页面上升级，终端风设计保留）；临时稿已删除避免双页面漂移。浏览器验收 4/4：欢迎区/语言切换//help 本地应答/新对话复位"},
+        {"version": "0.1.0", "date": "2026-11-08", "change": "首版落地：GET / 提供聊天页 + GET /locales/*.json（basename 防目录穿越）+ POST /api/chat（route→process，与 CLI 同流程）+ POST /api/new（清历史+摘要）；页面形态不触发 CLI 动态休眠。冒烟 5/5：页面/两语言包 200、穿越攻击 404、/api/new ok；/api/chat 端到端 qwen2.5:7b 应答"}
+      ]
+    },
+    "desktop": {
+      "name": "桌面薄壳（pywebview）",
+      "version": "0.1.0",
+      "duty": "把本地服务包成原生窗口（V2 任务14）：后台线程起 server.build_server → pywebview 开窗指向 127.0.0.1:8765 → 窗口关闭即停服；壳内零业务逻辑",
+      "history": [
+        {"version": "0.1.0", "date": "2026-11-25", "change": "首版落地：端口占用探测（已占用则直接连现成服务）+ 服务就绪轮询（最多5秒，防白屏）+ 缺 pywebview 时降级提示但保留浏览器模式。冒烟验收：窗口打开 → GET / 200 + 三个语言包全 200 → 4 秒后自动关窗，SMOKE OK。删除本文件即回退浏览器模式，server.py 零改动"}
+      ]
+    }
+  },
+  "planned_modules": {
+    "memory": "任务11 思考记录本（三大库）",
+    "framework": "任务9 Framework Core 任务大纲（Markdown 框架文件）"
+  }
+}

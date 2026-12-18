@@ -1,0 +1,6 @@
+{
+  "budget": 1.0,
+  "latency_target_s": 10.0,
+  "quality_floor": 0.8,
+  "max_pressure": 0.8
+}

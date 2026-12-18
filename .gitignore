@@ -1,0 +1,83 @@
+# 环境变量（含API Key）
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+# 项目独立虚拟环境（air-agent 自包含，不依赖全局解释器）
+.venv/
+
+# 依赖与模型缓存（第三方包解包目录，体积大且非项目资产）
+.pip_cache/
+.ms_cache/
+.libs/
+.libs_train/
+
+# 运行时输出（路由日志/合规审计，运行产物非源码）
+output/
+# 任务13.1：/lang 的界面语言偏好，属本机运行态，不入库
+yuanheng/locale_pref.json
+
+# 案例与隐私数据
+case/
+*.case
+private/
+
+# 运行时配置（含内网IP，勿上传）
+models.json
+# 2026-11-21：失败率实测计数（本机运行态，不入库）
+metrics.json
+# 2026-11-27：MCP 挂载配置含本机绝对路径，不入库（模板见 docs/mcp-guard.md）
+.trae/mcp.json
+# 2026-11-27：F 线事件流与人工标注是真实使用数据，不上传公开平台
+data/f_events/
+
+# 模型权重（仅仓库根目录；/ 前缀锚定，防止误伤 farquest/models/ 纯代码）
+*.pt
+*.bin
+*.gguf
+*.onnx
+# 多语言实测的编译产物（只保留源码 bench/pack_bench.cpp）
+bench/pack_bench
+bench/pack_bench.exe
+bench/*.o
+/models/
+# 项目内模型缓存（E 盘空间供权重；绝不入库）
+.models/
+
+# 训练数据（大文件资产，570MB+，本地保留不入 git 历史）
+data/
+
+# Rust 构建产物（hermes_core / 学习 crate，单目录可达 500MB+，不入库）
+target/
+
+# IDE
+.vscode/
+.idea/
+
+# 系统
+.DS_Store
+Thumbs.db
+
+# ============ 安全审计补充（2026-10）：含明文凭据 / 内网地址的一次性运维脚本 ============
+# scripts/_poll_v8_eval.ps1 内写有明文 SSH 口令与内网 IP
+scripts/_poll_*.ps1
+scripts/_poll_*.py
+# 2026-10-14 审计：以下文件硬编码内网地址，本地保留不入 git（地址见内网配置，勿写明文）
+scripts/_probe_v10.py
+scripts/_m0_peek_moa.py
+scripts/eval_v8_15b.py
+scripts/eval_v8_remote.py
+MVP_RESULT.json
+TRAINING_STATUS.json
+# 2026-12-06：第三方设计参考库（VoltAgent/awesome-design-md，MIT，3.9MB / 134 套）本地留存，不入公开仓库
+docs/design/awesome-design-md/
+# 2026-12-13：设计库副本与 Rust 构建产物（大体积，本地留存，不入库）
+docs/design/design_libraries/
+learning/Rust/**/target/
+

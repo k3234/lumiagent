@@ -1,0 +1,8 @@
+# 受保护目录配置（提交闸门读取本文件）
+# 格式：目录前缀|必须同批登记的文件|新增行必须包含的关键词（留空=只要有新增行即可）
+# 以 # 开头为注释；修改本配置本身不需要在 TASKS.md 登记
+yuanheng/|TASKS.md|yuanheng
+scripts/|TASKS.md|
+corpus/|TASKS.md|
+experiments/model/|TASKS.md|
+experiments/embodied/|TASKS.md|

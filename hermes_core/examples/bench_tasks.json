@@ -1,0 +1,7 @@
+[
+  {"id":"en_ok","prompt":"Reply with exactly: OK","expected":"OK","match_mode":"contains"},
+  {"id":"zh_math","prompt":"用中文回答：17×23 等于多少？只回答数字。","expected":"391","match_mode":"contains"},
+  {"id":"json_ok","prompt":"Return exactly {\"ok\":true} and nothing else.","expected":"{\"ok\":true}","match_mode":"contains"},
+  {"id":"alpha_z","prompt":"List the lowercase English letters a to z separated by single spaces. Output only the letters.","expected":"z","match_mode":"contains"},
+  {"id":"count_40","prompt":"List the integers 1 to 40 separated by single spaces. Output only the numbers.","expected":"40","match_mode":"contains"}
+]

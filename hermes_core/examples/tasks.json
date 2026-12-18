@@ -1,0 +1,5 @@
+[
+  {"id":"t1","prompt":"summarize a public note","privacy":"public","min_quality":10,"required_context":4096,"depends_on":[]},
+  {"id":"t2","prompt":"analyze a long internal report","privacy":"internal","min_quality":70,"required_context":16384,"depends_on":[]},
+  {"id":"t3","prompt":"handle a secret credential note","privacy":"secret","min_quality":10,"required_context":4096,"depends_on":[]}
+]

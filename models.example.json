@@ -1,0 +1,11 @@
+{
+  "models": [
+    {
+      "name": "qwen2.5:7b",
+      "api_url": "http://localhost:11434/api/generate",
+      "type": "local",
+      "description": "本地模型示例：改成你的 Ollama 地址和已安装的模型名"
+    }
+  ],
+  "default_model": "qwen2.5:7b"
+}
