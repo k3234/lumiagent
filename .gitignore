@@ -81,3 +81,14 @@ docs/design/awesome-design-md/
 docs/design/design_libraries/
 learning/Rust/**/target/
 
+
+# 2026-12-25：本地工作记录与过程账本不入公开仓库（只发布 yuanheng 与 agent 产物）
+TASKS.md
+WORK_PERIOD.md
+RESEARCH_NOTES.md
+MATH_JOURNAL.md
+LEARNING_JOURNAL.md
+LEARNING_ROADMAP.md
+DEV_VOCABULARY.md
+debug_experience.md
+PROPOSALS.md
